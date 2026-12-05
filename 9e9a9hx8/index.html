@@ -53,6 +53,7 @@ color:var(--mute);text-transform:uppercase;margin-bottom:7px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}
 .chips button{font:700 13.5px/1 -apple-system,sans-serif;padding:10px 0;width:45px;border-radius:8px;
 border:1px solid var(--line);background:var(--card);color:var(--mute);cursor:pointer}
+.chips button.lungo{width:auto;min-width:45px;padding:10px 8px;font-size:12px}
 .chips button.all{width:auto;padding:10px 9px;font-size:10.5px;letter-spacing:.06em}
 .chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#fff}
 .daybar{background:var(--gold);color:#fff;padding:11px 14px;margin:16px -14px 11px;
@@ -149,6 +150,15 @@ border:0;background:var(--gold);color:#fff;cursor:pointer;
 font:700 14px/1 -apple-system,sans-serif;letter-spacing:.06em}
 .manda.vuoto{background:var(--line);color:#8A8A92}
 .mandanota{font:400 11.5px/1.45 -apple-system,sans-serif;color:var(--mute);margin:8px 0 0;text-align:center}
+/* caselle del fastidio da 0 a 10 (2026-12-05) */
+.dl{margin-top:12px;padding:10px 10px 8px;border:1.5px solid var(--gold);border-radius:10px;background:var(--paper)}
+.dl .lb{display:block;font:700 12px/1.3 -apple-system,sans-serif;color:var(--ink);margin-bottom:4px}
+.dl .dlh{display:block;font:400 11px/1.35 -apple-system,sans-serif;color:var(--mute);margin-bottom:7px}
+.dlsc{display:grid;grid-template-columns:repeat(11,1fr);gap:3px}
+.dlsc button{padding:10px 0;border-radius:6px;border:1px solid var(--line);background:var(--card);
+font:700 12px/1 -apple-system,sans-serif;color:var(--mute);cursor:pointer;font-variant-numeric:tabular-nums;-webkit-appearance:none}
+.dlsc button.on{background:var(--gold);border-color:var(--gold);color:#fff}
+
 
 /* prova dei suoni della fatica (solo campo di prova) */
 #fatprova{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 0;padding:10px 12px;border:1px dashed var(--gold);border-radius:12px;background:var(--card)}
@@ -306,6 +316,10 @@ box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:4p
 background:var(--paper);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
 #rif label em{font:400 10.5px/1.2 -apple-system,sans-serif;font-style:normal;color:var(--mute)}
 #rif .mh{font:400 11.5px/1.4 -apple-system,sans-serif;color:var(--mute);margin-top:9px}
+/* avviso del giorno (regola del dolore, indicazioni importanti): riquadro in testa al giorno */
+.avviso{margin:10px 0 12px;padding:12px 14px;border:2px solid var(--gold);border-radius:10px;background:var(--paper);
+font:700 15px/1.4 -apple-system,sans-serif;color:var(--ink)}
+.avviso b{color:var(--gold)}
 /* etichetta dei programmi di prova */
 .caso{font:700 9.5px/1 -apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;
 color:var(--mute);margin:14px 0 6px;padding-left:2px}
@@ -598,6 +612,8 @@ function esc(s){return String(s==null?"":s).replace(/"/g,"&quot;")}
 function num(v){v=String(v==null?"":v).replace(",",".").trim();const x=parseFloat(v);return isFinite(x)?x:NaN}
 function f(x){return (Math.round(x*100)/100).toString().replace(".",",")}
 function kg(x){return f(Math.round(x*10)/10)+" kg"}   /* nessun arrotondamento al gradino */
+function arr05(x){return Math.floor(x/0.5+0.5+1e-9)*0.5}   /* 5/12: kg da una % arrotondati a mezzo chilo, meta' in su */
+function kgp(x){return kg(arr05(x))}
 function kgx(x){return f(x)+" kg"}                       /* % del massimale: kg esatti (93,75) */
 function campo(k,segn,largo){
   return '<input type="text" inputmode="decimal" class="mini" data-k="'+k+'" value="'+esc(state[k]||"")+
@@ -608,6 +624,9 @@ function campo(k,segn,largo){
 const MASS=(typeof MASSIMALI!=="undefined"&&MASSIMALI)||[];
 function massimale(id){const m=MASS.find(function(x){return x.id===id});if(!m)return NaN;
   const v=state["ref_"+id];return num(v===undefined?m.def:v)}
+/* 28/11 (gd, regola 61): massimale con «passo» nel JSON (es. 2.5) = i kg usciti dalla % si arrotondano al bilanciere, meta' in su;
+   senza «passo» restano esatti come prima (scheda di nicho: 93,75) */
+function arrMass(id,x){const m=MASS.find(function(y){return y.id===id});const p=(m&&num(m.passo)>0)?num(m.passo):0.5;return Math.floor(x/p+0.5+1e-9)*p}
 function rifBox(){
   const el=document.getElementById("rif"); if(!el||!MASS.length) return;
   el.innerHTML='<div class="mass"><div class="mt">Massimali del coach</div><div class="mr">'+
@@ -626,6 +645,8 @@ function testDi(b){
   }
   return null;
 }
+/* il nuovo test puo' essere su un RM diverso dal primo (mc, 4/12: test 3RM in S3, nuovo test 1RM in S12) */
+function rmNuovo(b,r){const m=r&&String(r.ca||"").match(/NUOVO\s+TEST\s*(\d+)\s*RM/i);return m?m[1]+"RM":testDi(b)}
 function settDelTest(b){
   for(let i=0;i<b.rows.length;i++)
     if(RE_TEST.test(String(b.rows[i].ca||"")+" "+String(b.rows[i].rp||""))||/^TEST\b/i.test(String(b.rows[i].ca||"")))
@@ -729,7 +750,7 @@ function sconto(t){const m=t.match(/[−\-]\s*(\d+(?:[.,]\d+)?)\s*%/);if(m) retu
 function daTest(t,T){
   if(!isFinite(T)||T<=0) return '<span class="wait">dopo il test</span><span class="raw">'+t+'</span>';
   if(/\+\s*1\s*gradino/i.test(t)) return f(T)+' kg <span class="lieve">+ 1 gradino</span><span class="raw">'+t+'</span>';
-  return kg(T*sconto(t))+'<span class="raw">'+t+'</span>';
+  return kgp(T*sconto(t))+'<span class="raw">'+t+'</span>';
 }
 /* ---------- carichi scritti a parole dal coach (schede 11/2025): prima si mette in chiaro a cosa si riferisce il pezzo ----------
    «peso del test del Giorno A, −20%»: il test e' quello dello stesso esercizio in un altro giorno.
@@ -875,7 +896,7 @@ function risolvi0(t,bk,b,k,i){
   /* ramping: le serie dopo il top sono una % del top di oggi («poi 2 serie al 90%», «poi 2 serie da 4 uguali») */
   if(i>0&&eRamp(k)&&((m=t.match(RE_POI))||RE_UGUALI.test(t))){
     const tk="RK_"+k+"_0", tv=num(state[tk]), pct=m?parseFloat(m[1].replace(",",".")):100;
-    const out=(isFinite(tv)&&tv>0)?kg(tv*pct/100):'<span class="wait">dopo il top</span>';
+    const out=(isFinite(tv)&&tv>0)?kgp(tv*pct/100):'<span class="wait">dopo il top</span>';
     return '<span class="topout" data-k="'+tk+'" data-pct="'+pct+'">'+out+'</span><span class="raw">'+(m?pct+'% del top di oggi':'stesso peso del top')+'</span>';
   }
   if(haGradino(t)) return gradinoHTML(t,T,bk,k,i);
@@ -890,14 +911,14 @@ function risolvi0(t,bk,b,k,i){
     return '<span class="tst">TEST '+rm+'</span>'+((isFinite(T)&&T>0)?' <span class="freccia">=</span> '+fmtU(b,T):'');
   }
   if(t==="__NUOVO__"){
-    const rm=testDi(b)||"";
+    const rm=rmNuovo(b,(function(){try{return rigaObj(k).r}catch(x){return null}})())||"";
     return '<span class="tst">NUOVO TEST '+rm+'</span> <span class="mx usato">'+campo("NT_"+k,(unitaDi(b)==="altezza"?"alt.":uLab(b)),78)+
       '<em>'+(unitaDi(b)==="altezza"?'altezza nuova':'nuovo '+(uLab(b)||'valore'))+'</em></span>';
   }
   if(/^(peso|altezza|tempo) del nuovo$/i.test(t)||/^\d+(?:[.,]\d+)?\s*%\s*del nuovo$/i.test(t)){
     const v=num(state["NT_"+k]), pm=t.match(/^(\d+(?:[.,]\d+)?)\s*%/), pc=pm?parseFloat(pm[1].replace(",","."))/100:1;
     if(!isFinite(v)||v<=0) return '<span class="wait">dopo il nuovo test</span>';
-    let x=v*pc; if(unitaDi(b)==="s") x=Math.max(30,Math.round(x+1e-9));
+    let x=v*pc; if(unitaDi(b)==="s") x=Math.round(x+1e-9);
     return fmtU(b,x)+(pm?'<span class="raw">'+pm[1]+'% del nuovo test</span>':'');
   }
   /* regola del peso: il peso del giorno sale da solo quando il top della settimana prima supera la soglia */
@@ -922,7 +943,7 @@ function risolvi0(t,bk,b,k,i){
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del tempo del test$/i))||/^tempo del test$/i.test(t)){
     const pc=m?parseFloat(m[1].replace(",","."))/100:1;
     if(!isFinite(T)||T<=0) return '<span class="wait">dopo il test</span><span class="raw">'+t+'</span>';
-    return Math.max(30,Math.round(T*pc+1e-9))+' secondi<span class="raw">'+t+'</span>';
+    return Math.round(T*pc+1e-9)+' secondi<span class="raw">'+t+'</span>';
   }
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg\s+per manubrio$/i))) return f(parseFloat(m[1].replace(",",".")))+' kg <span class="lieve">per manubrio</span>';
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg(?:\s*\((\d+(?:[.,]\d+)?)\s*%\))?$/i)))     /* «50 kg (74%)»: peso fisso del coach (2026-11-10) */
@@ -937,19 +958,19 @@ function risolvi0(t,bk,b,k,i){
   if(/peso di lavoro/i.test(t)){
     const ha=/[\u2212\-]\s*\d+\s*%/.test(t), kk="W_"+k+"_"+i, L=pesoLavoroDa(bk,k,i), base=L.v, ered=L.da!=="mio"&&isFinite(base)&&base>0;
     let h=casella(kk,ered?f(base):(state[kk]||""),ered?(L.da==="test"?'kg \u00b7 peso del test':'kg \u00b7 come in '+L.da):'');
-    if(ha) h+=' <span class="freccia">\u2192</span> <b>'+((isFinite(base)&&base>0)?kg(base*sconto(t)):'\u2014')+'</b>';
+    if(ha) h+=' <span class="freccia">\u2192</span> <b>'+((isFinite(base)&&base>0)?kgp(base*sconto(t)):'\u2014')+'</b>';
     return h+'<span class="raw">'+t+'</span>';
   }
   /* % del test (o del 3RM, del 5RM: il test a quei colpi), anche a range */
   if((m=t.match(RE_PCTEST))){
     if(!isFinite(T)||T<=0) return '<span class="wait">dopo il test</span><span class="raw">'+t+'</span>';
     const a=parseFloat(m[1].replace(",",".")), bb=m[2]?parseFloat(m[2].replace(",",".")):null;
-    return (bb?(f(Math.round(T*a/100*10)/10)+'\u2013'+kg(T*bb/100)):kg(T*a/100))+'<span class="raw">'+t+'</span>';
+    return (bb?(f(arr05(T*a/100))+'\u2013'+kgp(T*bb/100)):kgp(T*a/100))+'<span class="raw">'+t+'</span>';
   }
   /* % del top: il top lo scrive lui */
   if((m=t.match(/(\d+(?:[.,]\d+)?)\s*%\s*del\s*(top|mav)/i))){
     const tk="RK_"+k+"_0", tv=num(state[tk]), pct=parseFloat(m[1].replace(",","."));
-    const out=(isFinite(tv)&&tv>0)?kg(tv*pct/100):'<span class="wait">dopo il top</span>';
+    const out=(isFinite(tv)&&tv>0)?kgp(tv*pct/100):'<span class="wait">dopo il top</span>';
     return '<span class="topout" data-k="'+tk+'" data-pct="'+pct+'">'+out+'</span><span class="raw">'+t+'</span>';
   }
   /* stesso peso del top */
@@ -964,7 +985,7 @@ function risolvi0(t,bk,b,k,i){
     const M=massimale(b.lift), raw='<span class="raw">'+t+' del massimale</span>';
     if(!isFinite(M)||M<=0) return '<span class="wait">dopo il massimale</span>'+raw;
     const a=parseFloat(m[1].replace(",",".")), bb=m[2]?parseFloat(m[2].replace(",",".")):null;
-    return (bb?f(M*a/100)+'\u2013'+kgx(M*bb/100):kgx(M*a/100))+raw;
+    return (bb?f(arrMass(b.lift,M*a/100))+'\u2013'+kgx(arrMass(b.lift,M*bb/100)):kgx(arrMass(b.lift,M*a/100)))+raw;
   }
   /* RPE: scrive lui il peso che ha trovato */
   if(/^RPE\s*\d/i.test(t)||/^@\s*\d/.test(t)){
@@ -1133,6 +1154,19 @@ function paintFp(box,v,anim){
 let FPR=null;
 function setFp(k,n,el){const key="fp_"+k;state[key]=(String(state[key])===String(n))?"":n;save();
   paintFp(el.parentNode,parseInt(state[key])||0,true);segnaManda();clearTimeout(FPR);FPR=setTimeout(ricostruisci,1500);}
+/* ---------- caselle del fastidio (dolore) da 0 a 10: "dolore": [{"id","lab","hint"}] sulla riga (coach, 2026-12-05) ----------
+   chiave dl_<giorno>_<blocco>_<riga>_<id>: va nell'archivio con il resto e il coach la vede nel riepilogo */
+function doloreHTML(r,k){
+  if(!r.dolore||!r.dolore.length) return "";
+  let h="";
+  r.dolore.forEach(function(d){const key="dl_"+k+"_"+d.id, v=state[key]; let sc="";
+    for(let n=0;n<=10;n++) sc+='<button type="button" data-dl="'+key+'" data-n="'+n+'"'+(v!==undefined&&v!==""&&String(v)===String(n)?' class="on"':'')+'>'+n+'</button>';
+    h+='<div class="dl"><span class="lb">'+d.lab+'</span>'+(d.hint?'<span class="dlh">'+d.hint+'</span>':'')+
+       '<div class="dlsc">'+sc+'</div><div class="ends"><span>nessun fastidio</span><span>fortissimo</span></div></div>'});
+  return h;
+}
+function setDl(key,n,el){state[key]=(String(state[key])===String(n))?"":n;save();
+  [].forEach.call(el.parentNode.children,function(x){x.className=(state[key]!==""&&String(state[key])===x.dataset.n)?"on":""});segnaManda();}
 function feedback(k,r){
   let sc='';for(let n=1;n<=10;n++) sc+='<button type="button" data-fp="'+k+'" data-n="'+n+'">'+n+'</button>';
   return '<div class="fp"><span class="lb">Fatica percepita</span><div class="sc" data-k="'+k+'">'+sc+'</div>'+
@@ -1142,6 +1176,8 @@ function feedback(k,r){
 }
 
 /* ---------- riferimenti dentro l'esercizio ---------- */
+/* lavoro a tempo: nessun peso da aumentare (coach, 29/11) */
+const HOW_TEMPO='<b>È solo un lavoro a tempo: non c\u2019è nessun peso da aumentare.</b> Tieni la posizione finché resta pulita: quando la perdi, il test è finito. I secondi che hai tenuto sono il tuo tempo.';
 function howTo(rm){
   const n=(String(rm).match(/[\d–\-]+/)||[""])[0].replace("–","-");
   const uno=n.indexOf("-")<0, art=(n==="8"||n==="11"||n==="18")?"gli":"i";
@@ -1187,7 +1223,7 @@ function riferimenti(b,bk,sett){
       h+='<div class="tbx"><span class="lb">'+(b.testlab||('Il tuo '+rm))+'</span><input type="text" inputmode="decimal" data-k="T_'+bk+
         '" value="'+esc(v)+'" placeholder="—"><span class="u">'+uLab(b)+'</span>'+
         '<span class="hint">'+(b.hint||('da questo numero escono tutti i carichi di '+b.nome.toLowerCase()+' del blocco'))+'</span>'+
-        '<details class="how"'+(v?'':' open')+'><summary>'+(b.howlab||('Come si trova il '+rm))+'</summary><p>'+(b.how||howTo(rm))+'</p></details></div>';
+        '<details class="how"'+(v?'':' open')+'><summary>'+(b.howlab||(unitaDi(b)==="s"?'Come si trova il tuo tempo':'Come si trova il '+rm))+'</summary><p>'+(b.how||(unitaDi(b)==="s"?HOW_TEMPO:howTo(rm)))+'</p></details></div>';
     }
   }
   return h;
@@ -1282,6 +1318,30 @@ function rigaHTML(r,b,bk,k,sett){
     return '<div class="car" data-car="'+k+'_'+i+'">'+x+'</div>'};
   let h='<div class="wk">'+(sett?'':'<div class="s">Settimana '+String(r.s).replace(/\D/g,"")+'</div>')+scorsaHTML(b,bk,rigaDi(k),sett);
 
+  /* cardio in zona 2 (coach, 29/11): un totale di minuti a settimana; l'atleta scrive i minuti fatti, «Ok, fatto» li scala
+     dal totale della settimana. Il blocco e' anche «casa»: fuori dal calendario, niente serie ne' «Avvia allenamento» */
+  if(b.cardio){
+    const tot=parseInt(b.cardio)||30, ck="CD_"+k; let L=[]; try{L=JSON.parse(state[ck]||"[]")}catch(e){L=[]}
+    const fatti=L.reduce(function(a,x){return a+(parseFloat(x)||0)},0), manca=Math.max(0,tot-fatti);
+    h+='<div class="sch"><span class="n"><b>'+tot+'</b><em>minuti a settimana in zona 2</em></span></div>';
+    h+='<div class="cs cardio'+(manca?'':' fin')+'" id="cd_'+k+'"><div class="csh"><span class="lb">'+(manca?('Fatti '+f(fatti)+' · mancano '+f(manca)+' minuti'):('Fatto · '+f(fatti)+' minuti questa settimana'))+'</span></div>'+
+       '<div class="csb"><input type="text" inputmode="decimal" data-cdin="'+k+'" placeholder="min" aria-label="minuti fatti" style="width:70px"> <span>minuti</span> '+
+       '<button type="button" class="big" data-cdok="'+k+'"><span class="t">Ok, fatto</span></button></div>'+
+       (L.length?'<div class="csb"><span>'+L.map(function(x){return f(parseFloat(x))+'′'}).join(' + ')+'</span>'+
+         '<button type="button" class="und" data-cdmeno="'+k+'">annulla l’ultima</button></div>':'')+'</div>';
+    if(r.n) h+='<div class="nota">'+notaCoach(r.n)+'</div>';
+    return h+'</div>';
+  }
+  /* a casa (coach, 29/11): non sono serie ma volte nella settimana: «4 volte a settimana», la dose di ogni volta, e i tasti
+     1ª, 2ª, 3ª, 4ª volta. Niente «serie fatta», niente recupero, niente kg */
+  if(b.casa){
+    const nv=parseInt(String(r.se).match(/\d+/)||0)||0;
+    h+='<div class="sch"><span class="n"><b>'+nv+'</b><em>volte a settimana</em></span></div>';
+    if(r.es) h+='<div class="esec">Ogni volta: '+r.es+'</div>';
+    h+=contaserie(r,b,k);
+    if(r.n) h+='<div class="nota">'+notaCoach(r.n)+'</div>';
+    return h+'</div>';
+  }
   if(ts.t==="nessuna"){
     /* cardio, mobilita', lavori a tempo: una riga di testo */
     const rp=String(r.rp||"").trim(), ca=String(r.ca||"").trim();
@@ -1304,7 +1364,7 @@ function rigaHTML(r,b,bk,k,sett){
       pz.forEach(function(p,i){let base=kgNum(p,bk,b,k,i); if(Array.isArray(base)) base=base[base.length-1];   /* il peso di oggi di quell'esercizio (anche il peso nuovo del gradino) */
         if(!(isFinite(base)&&base>0)) base=pesoLavoro(bk,k,i);
         h+='<div class="gp">'+(nomi?'<span class="gn">'+nomi[i]+'</span>':'')+'<div class="gl"><div class="sch"><span class="n"><b>'+G.rp+'</b><em>colpi</em></span></div>'+
-          '<div class="car">'+((isFinite(base)&&base>0)?kg(base*sc):'<span class="wait">dal peso di sopra</span>')+'</div></div></div>'});
+          '<div class="car">'+((isFinite(base)&&base>0)?kgp(base*sc):'<span class="wait">dal peso di sopra</span>')+'</div></div></div>'});
       h+='</div>';}
   }
   else if(ts.t==="ramp"){
@@ -1343,6 +1403,7 @@ function rigaHTML(r,b,bk,k,sett){
   h+=tenuteHTML(r,b,bk,k,pz);                                             /* plank, hollow, tenute: il timer dei secondi (2026-11-09) */
   if(b.cs!==false&&!fare&&!h.includes('class="emom"')) h+=contaserie(r,b,k);   /* EMOM: conta il timer */
   if(r.n) h+='<div class="nota">'+(r.__var?'<b class="varc">variante del coach da S'+r.__var+'</b> ':'')+notaCoach(r.n)+'</div>';
+  h+=doloreHTML(r,k);
   return h+(b.casa?'':(fare?soloNote(k,r):feedback(k,r)))+'</div>';
 }
 
@@ -1403,6 +1464,11 @@ function contaserie(r,b,k){
   const S=serieDi(r); if(!S) return "";
   const n=S.length, f2=Math.min(parseInt(state["CS_"+k])||0,n), m=b.cs||"tasto", fin=f2>=n;
   const parola=S[0].lab==="giro"?"giri":"serie", L2=!!S[0].lato;
+  if(b.casa){
+    let hc='<div class="cs cs-pallini'+(fin?' fin':'')+'" id="cs_'+k+'"><div class="csh"><span class="lb">'+(fin?'Fatto · ':'')+'volte fatte questa settimana: '+f2+' di '+n+'</span></div><div class="dots">';
+    S.forEach(function(x,i){hc+='<button type="button" data-cs="'+k+'" data-i="'+i+'" class="'+(i<f2?'on':(i===f2?'next':''))+'"><b>'+(i+1)+'ª</b><em>volta</em></button>'});
+    return hc+'</div></div>';
+  }
   const latoTxt=function(x){return x.lato===1?"primo lato":"secondo lato"};
   let h='<div class="cs cs-'+m+(fin?' fin':'')+'" id="cs_'+k+'">';
   if(L2&&m!=="pallini") h+='<div class="csh"><span class="lb">'+(n/2)+' serie per lato \u00b7 '+n+' in tutto'+
@@ -1617,13 +1683,13 @@ function kgNum(p,bk,b,k,i){
   if(b.regola&&/^(peso del giorno|stesso peso)$/i.test(t)) return pesoGiorno(bk,b,rigaDi(k));
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg\s+per manubrio$/i))) return parseFloat(m[1].replace(",","."));
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg(?:\s*\((\d+(?:[.,]\d+)?)\s*%\))?$/i))) return parseFloat(m[1].replace(",","."));
-  if(/(peso|zavorra) del test/i.test(t)||/^\d+\s*RM\s*[−\-]\s*\d+\s*%/i.test(t)||/^[−\-]\s*\d+\s*%$/.test(t)) return T>0?T*sconto(t):NaN;
-  if(/peso di lavoro/i.test(t)){const base=pesoLavoro(bk,k,i);return base>0?base*sconto(t):NaN}
-  if((m=t.match(RE_PCTEST))) return T>0?T*pc(m[1]):NaN;
-  if((m=t.match(/(\d+(?:[.,]\d+)?)\s*%\s*del\s*(top|mav)/i))){const tv=num(state["RK_"+k+"_0"]);return tv>0?tv*pc(m[1]):NaN}
+  if(/(peso|zavorra) del test/i.test(t)||/^\d+\s*RM\s*[−\-]\s*\d+\s*%/i.test(t)||/^[−\-]\s*\d+\s*%$/.test(t)) return T>0?arr05(T*sconto(t)):NaN;
+  if(/peso di lavoro/i.test(t)){const base=pesoLavoro(bk,k,i);return base>0?arr05(base*sconto(t)):NaN}
+  if((m=t.match(RE_PCTEST))) return T>0?arr05(T*pc(m[1])):NaN;
+  if((m=t.match(/(\d+(?:[.,]\d+)?)\s*%\s*del\s*(top|mav)/i))){const tv=num(state["RK_"+k+"_0"]);return tv>0?arr05(tv*pc(m[1])):NaN}
   if(/^peso del top$/i.test(t)){const tv=num(state["RK_"+k+"_0"]);return tv>0?tv:NaN}
   if(/^MAV$/i.test(t)||/^RPE\s*\d/i.test(t)||/^@\s*\d/.test(t)){const v=num(state["RK_"+k+"_"+i]);return v>0?v:NaN}
-  if((m=t.match(/^(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%$/))&&b.lift&&MASS.length){const M=massimale(b.lift);return M>0?M*pc(m[1]):NaN}
+  if((m=t.match(/^(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%$/))&&b.lift&&MASS.length){const M=massimale(b.lift);return M>0?arrMass(b.lift,M*pc(m[1])):NaN}
   if(/^[\d\s.,\-–]+\s*(kg)?$/i.test(t)){const a=numeri(t);return a.length?(a.length===1?a[0]:a):NaN}
   return NaN;
 }
@@ -1633,9 +1699,9 @@ function secNum(p,bk,k){
   if(t==="__TEST__") return T>0?T:NaN;
   if(t==="__NUOVO__"){const v=num(state["NT_"+k]);return v>0?v:NaN}
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del tempo del test$/i))||/^tempo del test$/i.test(t)){
-    const q=m?parseFloat(m[1].replace(",","."))/100:1;return T>0?Math.max(30,Math.round(T*q+1e-9)):NaN}
+    const q=m?parseFloat(m[1].replace(",","."))/100:1;return T>0?Math.round(T*q+1e-9):NaN}
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del nuovo$/i))||/^tempo del nuovo$/i.test(t)){
-    const v=num(state["NT_"+k]),q=m?parseFloat(m[1].replace(",","."))/100:1;return v>0?Math.max(30,Math.round(v*q+1e-9)):NaN}
+    const v=num(state["NT_"+k]),q=m?parseFloat(m[1].replace(",","."))/100:1;return v>0?Math.round(v*q+1e-9):NaN}
   const s=secDa(p.rp); return s>0?s:NaN;
 }
 
@@ -1668,7 +1734,7 @@ function vociRiga(out,g,b,bk,r,ri){
   const variante=b.dur!==undefined||!durZero(durDa(b.nome));
   function base(i,ty){const d=durDi(b,r,i), ex=exDi(b,r,i,nomi);
     return {k:k,i:i,ty:ty,ex:ex,nome:(nomi&&nomi[i])||((variante&&durZero(d))?ex:b.nome),d:d,w:w,g:g.id,cl:b.colpilab||""}}
-  const rm=testDi(b), nt=num(state["NT_"+k]);
+  const rm=rmNuovo(b,r), nt=num(state["NT_"+k]);
   if(rm&&nt>0){const o=base(0,"rm");o.rm=rm;o.kg=uS?0:nt;o.r=uS?Math.round(nt):(parseInt(rm)||0);o.u=uS?"s":"";o.n=1;if(o.r)out.push(voce(o))}
   pz.forEach(function(p,i){
     const c=String(p.ca||"");
@@ -2267,6 +2333,7 @@ function segnato(){
       const k=bk+"_"+ri, pezzi=[];
       const fp=state["fp_"+k], ap=state["ap_"+k], sf=state["SF_"+k];
       if(sf) pezzi.push("serie fatte "+sf);
+      (r.dolore||[]).forEach(function(d){const v=state["dl_"+k+"_"+d.id]; if(v!==undefined&&v!==""&&v!==null) pezzi.push(String(d.lab).toLowerCase()+": "+v+"/10")});
       const nomi=nomiBlocco(b);
       for(let i=0;i<6;i++){const mx=state["MX_"+k+"_"+i], rk=state["RK_"+k+"_"+i], w=state["W_"+k+"_"+i];
         const chi=nomi&&nomi[i]?nomi[i].toLowerCase()+" ":"";
@@ -2389,6 +2456,8 @@ document.addEventListener("click",function(e){
 const INIZIO=(typeof INIZIO0!=="undefined"&&INIZIO0)||"";
 const GSETT=(typeof GSETT0!=="undefined"&&GSETT0)||null;
 function dataAllenamento(g,w){
+  /* 28/11 (regola 60): un giorno fatto solo di lavori «a casa» non e' un allenamento: non entra nel calendario */
+  const _rc=righeDi(g,w); if(_rc.length&&_rc.every(function(x){return x.b&&x.b.casa})) return null;
   const key=attKey(g,w), v=state["DT_"+key];
   if(v){const p=String(v).split("-");return {d:new Date(+p[0],+p[1]-1,+p[2]),fonte:"segnata"}}
   const t0=parseInt(state["AT_"+key]); if(t0){const d=new Date(t0);return {d:new Date(d.getFullYear(),d.getMonth(),d.getDate()),fonte:"segnata"}}
@@ -2413,11 +2482,16 @@ function scegli(w,d){if(w!==null)sel=w;if(d!==null)dsel=d;state.__sel=sel;state.
 const chips=document.getElementById("chips"), dchips=document.getElementById("dchips");
 SETT.forEach(function(w){const b=document.createElement("button");b.textContent="S"+w;b.onclick=function(){scegli(w,null)};chips.appendChild(b)});
 (function(){const b=document.createElement("button");b.className="all";b.textContent="TUTTE";b.onclick=function(){scegli(0,null)};chips.appendChild(b)})();
-GIORNI.forEach(function(g){const b=document.createElement("button");b.textContent=g.lab||g.id;b.onclick=function(){scegli(null,dsel===g.id?"":g.id)};dchips.appendChild(b)});
+GIORNI.forEach(function(g){const b=document.createElement("button");b.textContent=g.lab||g.id;if(String(g.lab||g.id).length>3)b.className="lungo";b.onclick=function(){scegli(null,dsel===g.id?"":g.id)};dchips.appendChild(b)});
 (function(){const b=document.createElement("button");b.className="all";b.textContent="TUTTI";b.onclick=function(){scegli(null,"")};dchips.appendChild(b)})();
 function nserie(r){const ts=tipoSerie(r.se);if(ts.t!=="num")return 0;const m=String(r.se).match(/\d+/g);return (m?m.reduce(function(a,x){return a+parseInt(x)},0):0)*latiDi(bloccoRiga(r),r)}   /* un lato per volta: conta doppio */
 function settimanaDi(r){return parseInt(String(r.s).replace(/\D/g,""))||0}
 
+/* blocchi da fare all'inizio ("testa": 1, 2, …): si vedono in cima al giorno ma tengono il loro indice, cosi' i dati
+   gia' segnati (serie, test, carichi: chiavi per indice) non si spostano (coach, 2026-12-05). Vale per tutte le schede. */
+function ordineBlocchi(g){const v=g.blocks.map(function(b,bi){return {b:b,bi:bi}});
+  const t=v.filter(function(x){return x.b.testa}).sort(function(x,y){return (+x.b.testa)-(+y.b.testa)||x.bi-y.bi});
+  return t.concat(v.filter(function(x){return !x.b.testa}))}
 function draw(){
   emomStop(); tenutaStop();
   [].forEach.call(chips.children,function(b,i){b.setAttribute("aria-pressed",(i<SETT.length&&SETT[i]===sel)||(i===SETT.length&&sel===0)?"true":"false")});
@@ -2428,8 +2502,11 @@ function draw(){
     const righe=g.blocks.map(function(b){return b.rows.filter(function(r){return !sel||settimanaDi(r)===sel})});
     const ne=righe.filter(function(x){return x.length}).length; if(!ne) return;
     const ns=righe.reduce(function(a,rr){return a+rr.reduce(function(y,r){return y+nserie(r)},0)},0);
-    h+='<div class="daybar">'+g.head+'<span>'+ne+' esercizi'+(sel&&ns?' · '+ns+' serie':'')+'</span>'+attHTML(g.id)+'</div>';
-    g.blocks.forEach(function(b,bi){
+    const soloCasa=g.blocks.every(function(b){return b.casa});   /* a casa: niente serie da contare, niente «Avvia allenamento» (coach, 29/11) */
+    h+='<div class="daybar">'+g.head+'<span>'+ne+(ne===1?' esercizio':' esercizi')+(sel&&ns&&!soloCasa?' · '+ns+' serie':'')+'</span>'+(soloCasa?'':attHTML(g.id))+'</div>';
+    if(g.avviso&&g.avviso.t&&(!sel||((!g.avviso.da||sel>=g.avviso.da)&&(!g.avviso.a||sel<=g.avviso.a)))) h+='<div class="avviso">'+g.avviso.t+'</div>';
+    ordineBlocchi(g).forEach(function(o){
+      const b=o.b, bi=o.bi;
       const bk=g.id+"_"+bi, rr=b.rows.filter(function(r){return !sel||settimanaDi(r)===sel}); if(!rr.length) return;
       if(b.demo) h+='<div class="caso">'+b.demo+'</div>';
       h+='<div class="ex" data-bk="'+bk+'"><h3>'+b.nome+(b.ruolo?'<em>'+b.ruolo+'</em>':'')+'</h3>'+riferimenti(b,bk,sel);
@@ -2443,6 +2520,8 @@ function draw(){
   document.querySelectorAll(".sc").forEach(function(box){paintFp(box,parseInt(state["fp_"+box.dataset.k])||0,false)});
   document.querySelectorAll("[data-emom]").forEach(function(b){if(b.dataset.bound)return;b.dataset.bound=1;
     b.addEventListener("click",function(e){const t=e.currentTarget;emomToggle(t.dataset.emom,parseInt(t.dataset.min),t)})});
+  document.querySelectorAll("[data-dl]").forEach(function(b){if(b.dataset.bound)return;b.dataset.bound=1;
+    b.addEventListener("click",function(e){const t=e.currentTarget;setDl(t.dataset.dl,parseInt(t.dataset.n),t)})});
   document.querySelectorAll("[data-fp]").forEach(function(b){if(b.dataset.bound)return;b.dataset.bound=1;
     b.addEventListener("click",function(e){const t=e.currentTarget;setFp(t.dataset.fp,parseInt(t.dataset.n),t)})});
   legaCaselle();
@@ -2470,7 +2549,7 @@ function ridipingi(){
           /* le caselle che ereditano (gradino, peso della scorsa, peso di lavoro) si ridisegnano se non ci si sta scrivendo */
           if((haGradino(c)||/peso della scorsa|peso di lavoro/i.test(c))&&!nd.contains(document.activeElement)){nd.innerHTML=risolvi(p.ca,bk,b,k,i);return}
           const bb=nd.querySelector("b"), base=pesoLavoro(bk,k,i);
-          if(bb&&/peso di lavoro/i.test(c)) bb.textContent=(isFinite(base)&&base>0)?kg(base*sconto(c)):"\u2014";
+          if(bb&&/peso di lavoro/i.test(c)) bb.textContent=(isFinite(base)&&base>0)?kgp(base*sconto(c)):"\u2014";
           return;
         }
         nd.innerHTML=risolvi(p.ca,bk,b,k,i);
@@ -2485,7 +2564,7 @@ function ridipingiRel(kk){
 function ridipingiTop(kk){
   document.querySelectorAll('.topout[data-k="'+kk+'"]').forEach(function(e){
     const tv=num(state[kk]), pct=parseFloat(e.dataset.pct);
-    e.innerHTML=(isFinite(tv)&&tv>0)?kg(tv*pct/100):'<span class="wait">dopo il top</span>';});
+    e.innerHTML=(isFinite(tv)&&tv>0)?kgp(tv*pct/100):'<span class="wait">dopo il top</span>';});
 }
 try{varApplica()}catch(e){}
 rifBox();
@@ -2553,6 +2632,8 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
     el.innerHTML='<a href="'+(COACH.da||"../")+'">\u2190 Clienti</a><span>Vista coach \u00b7 <b></b> \u00b7 dati delle '+hh+' del '+gg+'</span>';
     el.querySelector("b").textContent=COACH.nome||PERSONA;
     document.body.insertBefore(el,document.body.firstChild);
+    /* vista coach: la barra di settimane e giorni resta in vista sotto la barra del coach (coach, 28/11) */
+    const wb=document.querySelector(".wkbar"); if(wb){const f=()=>{wb.style.top=el.offsetHeight+"px"}; f(); addEventListener("resize",f); setTimeout(f,400)}
     const st=document.createElement("style"); st.textContent="#inst{display:none!important}"; document.head.appendChild(st);
     /* la barra non deve finire sotto l'orologio: area sicura dell'iPhone */
     const mv=document.querySelector('meta[name="viewport"]'); if(mv&&mv.content.indexOf("viewport-fit")<0) mv.content+=",viewport-fit=cover";   /* niente «installa l'app»: e' la scheda di un altro */
@@ -2960,6 +3041,17 @@ paintFp=function(box,v,anim){
   const h=document.querySelector("header"); if(h) h.insertAdjacentElement("afterend",box);
 })();
 
+
+/* cardio in zona 2: «Ok, fatto» aggiunge i minuti scritti, «annulla l'ultima» toglie l'ultimo inserimento (coach, 29/11) */
+document.addEventListener("click",function(e){
+  const ok=e.target.closest&&e.target.closest("[data-cdok]"), meno=e.target.closest&&e.target.closest("[data-cdmeno]");
+  if(!ok&&!meno) return;
+  const k=(ok||meno).getAttribute(ok?"data-cdok":"data-cdmeno"), ck="CD_"+k;
+  let L=[]; try{L=JSON.parse(state[ck]||"[]")}catch(x){L=[]}
+  if(ok){const inp=document.querySelector('[data-cdin="'+k+'"]'), v=parseFloat(String(inp&&inp.value||"").replace(",","."));
+    if(!(v>0)) return; L.push(v)} else L.pop();
+  state[ck]=JSON.stringify(L); save(); draw();
+});
 
 /* ---------- I TUOI NUMERI: record e grafici dell'atleta (solo nelle pagine con DASH) ----------
    Legge lo storico dei record (nc-storico-<persona>): niente di nuovo da segnare.
