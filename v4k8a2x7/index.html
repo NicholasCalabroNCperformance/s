@@ -3085,10 +3085,12 @@ document.addEventListener("click",function(e){
    «annulla», fine EMOM: la traccia si ferma e la sessione torna «ambient». */
 function sfondoOn(){if(COACH||!SFONDO_MODO)return false;if(SFONDO_MODO==="sempre")return true;let v=null;try{v=localStorage.getItem("nc-sfondo")}catch(e){}return v==="1"}
 let TRACCIA=null, TRACCIA_URL="";
+/* la traccia e' rimasta indietro rispetto all'orologio: e' stata fermata da fuori (musica ripartita) e iPhone l'ha ripresa da solo */
+function tracciaInterrotta(a){return !!(a&&a.__t0&&a.currentTime<(Date.now()-a.__t0)/1000-2)}
 function tracciaAttiva(){return !!(TRACCIA&&!TRACCIA.ended)}
 function fermaTraccia(){
   const a=TRACCIA; TRACCIA=null;
-  if(a){try{a.pause()}catch(e){}}
+  if(a){try{a.__ferma=1;a.pause();a.removeAttribute("src");a.load()}catch(e){}}
   if(TRACCIA_URL){try{URL.revokeObjectURL(TRACCIA_URL)}catch(e){} TRACCIA_URL=""}
   if(a){try{const s=navigator.audioSession;if(s)s.type=FILE_OK?"ambient":"auto"}catch(e){}
     try{if(navigator.mediaSession)navigator.mediaSession.metadata=null}catch(e){}}
@@ -3123,13 +3125,23 @@ function avviaTraccia(blob,titolo){
     TRACCIA_URL=URL.createObjectURL(blob);
     const a=new Audio(TRACCIA_URL); a.preload="auto"; a.setAttribute("playsinline",""); a.dataset.s="traccia";
     a.addEventListener("ended",function(){if(TRACCIA===a){TRACCIA=null;fermaTraccia()}});
+    /* la traccia la ferma o la riprende qualcun altro (il coach fa ripartire la musica; iPhone, rientrando nell'app, riprende da
+       solo un audio interrotto e ferma di nuovo la musica): la traccia si chiude e non torna piu' (coach, 12/12, 11:38) */
+    a.addEventListener("pause",function(){if(TRACCIA===a&&!a.ended&&!a.__ferma){annotaAudio("traccia interrotta: chiusa");fermaTraccia()}});
+    a.addEventListener("play",function(){if(a.__partita&&(TRACCIA!==a||tracciaInterrotta(a))){if(TRACCIA===a)fermaTraccia();else{try{a.__ferma=1;a.pause()}catch(e){}}}});
     TRACCIA=a;
-    const pr=a.play();
+    const pr=a.play(); a.__partita=1; a.__t0=Date.now();
     if(pr&&pr.catch) pr.catch(function(err){annotaAudio("traccia fermata ("+((err&&err.name)||"?")+")");if(TRACCIA===a){fermaTraccia();suona("clin")}});
     try{if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:titolo,artist:"NC Performance"})}catch(e){}
     return true;
   }catch(e){fermaTraccia();return false}
 }
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState!=="visible") return;
+  if(TRACCIA&&(TRACCIA.paused||TRACCIA.ended||tracciaInterrotta(TRACCIA))) fermaTraccia();
+  if(!TRACCIA){try{const s=navigator.audioSession;if(s&&s.type==="playback")s.type=FILE_OK?"ambient":"auto"}catch(e){}}
+});
+window.addEventListener("pageshow",function(){if(!TRACCIA){try{const s=navigator.audioSession;if(s&&s.type==="playback")s.type=FILE_OK?"ambient":"auto"}catch(e){}}});
 function tracciaRecupero(r){
   const fine=recSec(r&&r.rec); if(!fine) return false;
   const C=suonoDi("clin"), P=suonoDi("plin2"); if(!C||!P) return false;
