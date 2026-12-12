@@ -389,6 +389,7 @@ font:400 12.5px/1.35 -apple-system,sans-serif;max-width:230px;box-shadow:0 6px 1
 #dash .d-barre .d-bar{grid-column:1/3;grid-row:2;height:6px;border-radius:3px;background:var(--band);margin-top:5px;overflow:hidden}
 #dash .d-barre .d-bar i{display:block;height:100%;background:var(--gold);border-radius:3px}
 #dash .d-stima li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:9px 0;border-top:1px solid var(--line)}
+#dash .d-perche{margin-top:12px;font:400 13px/1.45 -apple-system,sans-serif}#dash .d-perche summary{font-weight:700;cursor:pointer;padding:6px 0}#dash .d-perche ul{padding-left:18px;margin:6px 0}#dash .d-perche li{margin:4px 0}#dash .d-perche p{margin:6px 0}
 #dash .d-stima li:first-child{border-top:0}
 #dash .d-stima b{font:600 22px/1.1 -apple-system,sans-serif;color:var(--ink)}
 #dash .d-stima .d-qd{width:100%}
@@ -648,6 +649,10 @@ function testDi(b){
   return null;
 }
 /* il nuovo test puo' essere su un RM diverso dal primo (mc, 4/12: test 3RM in S3, nuovo test 1RM in S12) */
+/* «% del nuovo» nelle settimane dopo il nuovo test (12/12, regola 69): la riga senza casella propria prende il nuovo test
+   piu' recente dello stesso esercizio */
+function ntDi(k){const v=num(state["NT_"+k]);if(v>0)return v;const p=String(k).split("_");if(p.length<3)return NaN;
+  for(let r=(+p[2])-1;r>=0;r--){const w=num(state["NT_"+p[0]+"_"+p[1]+"_"+r]);if(w>0)return w}return NaN}
 function rmNuovo(b,r){const m=r&&String(r.ca||"").match(/NUOVO\s+TEST\s*(\d+)\s*RM/i);return m?m[1]+"RM":testDi(b)}
 function settDelTest(b){
   for(let i=0;i<b.rows.length;i++)
@@ -918,9 +923,9 @@ function risolvi0(t,bk,b,k,i){
       '<em>'+(unitaDi(b)==="altezza"?'altezza nuova':'nuovo '+(uLab(b)||'valore'))+'</em></span>';
   }
   if(/^(peso|altezza|tempo) del nuovo$/i.test(t)||/^\d+(?:[.,]\d+)?\s*%\s*del nuovo$/i.test(t)){
-    const v=num(state["NT_"+k]), pm=t.match(/^(\d+(?:[.,]\d+)?)\s*%/), pc=pm?parseFloat(pm[1].replace(",","."))/100:1;
+    const v=ntDi(k), pm=t.match(/^(\d+(?:[.,]\d+)?)\s*%/), pc=pm?parseFloat(pm[1].replace(",","."))/100:1;
     if(!isFinite(v)||v<=0) return '<span class="wait">dopo il nuovo test</span>';
-    let x=v*pc; if(unitaDi(b)==="s") x=Math.round(x+1e-9);
+    let x=v*pc; if(unitaDi(b)==="s") x=Math.round(x+1e-9); else if(pm) x=arr05(x);   /* regola 63: kg da una % a mezzo chilo */
     return fmtU(b,x)+(pm?'<span class="raw">'+pm[1]+'% del nuovo test</span>':'');
   }
   /* regola del peso: il peso del giorno sale da solo quando il top della settimana prima supera la soglia */
@@ -1285,7 +1290,7 @@ function scorsaHTML(b,bk,ri,sett){
     if(!haTop) h+=' Oggi niente top: le serie si contano da quei '+tp+' colpi.';
     else if(row.inc===0) h+=' Oggi stesso peso: confronta i colpi.';
     else if(P>pp) h+=' Hai superato i '+R.soglia+': <b>oggi '+kg(P)+'</b>'+(per?' '+per:'')+'. Con il peso nuovo i colpi ripartono più bassi, va bene così.';
-    else h+=' Oggi stesso peso: <b>confermi i '+tp+' o ne fai '+(tp+1)+'</b>.';
+    else h+=' Oggi: <b>se nella prima serie fai più di '+R.soglia+' colpi, la settimana dopo il peso sale da solo</b>'+(per?' ('+f(R.passo)+' kg '+per+')':' ('+f(R.passo)+' kg)')+'. Massima qualità su ogni colpo.';
     return h+'</div>';
   }
   if(ri<=0) return "";
@@ -1698,7 +1703,7 @@ function kgNum(p,bk,b,k,i){
   if((m=t.match(RE_PIUKG))) return T>0?T+parseFloat(m[1].replace(",",".")):NaN;
   if(t==="__TEST__") return T>0?T:NaN;
   if(t==="__NUOVO__"){const v=num(state["NT_"+k]);return v>0?v:NaN}
-  if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del nuovo$/i))||/^peso del nuovo$/i.test(t)){const v=num(state["NT_"+k]);return v>0?v*(m?pc(m[1]):1):NaN}
+  if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del nuovo$/i))||/^peso del nuovo$/i.test(t)){const v=ntDi(k);return v>0?(m?arr05(v*pc(m[1])):v):NaN}
   if(b.regola&&/^(peso del giorno|stesso peso)$/i.test(t)) return pesoGiorno(bk,b,rigaDi(k));
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg\s+per manubrio$/i))) return parseFloat(m[1].replace(",","."));
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg(?:\s*\((\d+(?:[.,]\d+)?)\s*%\))?$/i))) return parseFloat(m[1].replace(",","."));
@@ -1720,7 +1725,7 @@ function secNum(p,bk,k){
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del tempo del test$/i))||/^tempo del test$/i.test(t)){
     const q=m?parseFloat(m[1].replace(",","."))/100:1;return T>0?Math.round(T*q+1e-9):NaN}
   if((m=t.match(/^(\d+(?:[.,]\d+)?)\s*%\s*del nuovo$/i))||/^tempo del nuovo$/i.test(t)){
-    const v=num(state["NT_"+k]),q=m?parseFloat(m[1].replace(",","."))/100:1;return v>0?Math.round(v*q+1e-9):NaN}
+    const v=ntDi(k),q=m?parseFloat(m[1].replace(",","."))/100:1;return v>0?Math.round(v*q+1e-9):NaN}
   const s=secDa(p.rp); return s>0?s:NaN;
 }
 
@@ -3406,9 +3411,13 @@ function datiStima(){
   fam.forEach(function(f){
     let best=null;
     voci.filter(function(e){return f[1].test(e.ex)}).forEach(function(e){
-      const rpe=e.ty==="top"?(e.rpe!=null?e.rpe:null):10; if(rpe==null||e.r>10) return;
-      const st=e.kg*(1+(e.r+10-rpe)/30);
-      if(!best||st>best.st) best={st:st,e:e,rpe:rpe}});
+      const rpe=e.ty==="top"?(e.rpe!=null?e.rpe:null):10; if(rpe==null) return;
+      /* colpi a cedimento = colpi fatti + colpi in canna, per difetto (12/12: stima prudente) */
+      const cc=Math.floor(e.r+10-rpe+1e-9), pc=(typeof IRT_TAB!=="undefined")?IRT_TAB[cc]:null; if(!pc||cc>10) return;
+      const variante=!durZero(e.d);
+      const st=Math.floor(e.kg/(pc/100)*0.97/2.5)*2.5;
+      const meglio=!best||(best.variante&&!variante)||(best.variante===variante&&st>best.st);
+      if(meglio) best={st:st,e:e,rpe:rpe,variante:variante}});
     const mass=tutteLeVoci().filter(function(e){return e.pgn===0&&f[1].test(e.ex)})[0];
     out.push({nome:cap(f[0].toLowerCase()),best:best,mass:mass});
   });
@@ -3672,14 +3681,16 @@ function sezStima(S){
   if(!S.length) return;
   const s=el("section","d-sez"); s.dataset.sez="stima"; s.appendChild(el("h2","d-h","Stima del massimale"));
   const g=el("div","d-graf d-lista");
-  g.appendChild(el("div","d-gs","Dal tuo top migliore a RPE o dal test: il peso che sposteresti per un colpo solo. <b>È una stima</b>, non un massimale vero, e con fermi e tempi il numero da gara è più alto."));
+  g.appendChild(el("div","d-gs","Dal tuo top migliore a RPE o dal test (senza fermi e tempi lenti, se ci sono serie normali): il peso che sposteresti per un colpo solo. <b>È una stima tenuta volutamente bassa, non un massimale testato.</b>"));
   const ul=el("ul","d-stima");
   S.forEach(function(x){const e=x.best.e,li=el("li");
-    li.innerHTML='<span class="d-nm"></span><b>'+f(Math.round(x.best.st*2)/2)+' kg</b><span class="d-qd"></span>';
+    li.innerHTML='<span class="d-nm"></span><b>≈ '+f(x.best.st)+' kg</b><span class="d-qd"></span>';
     li.querySelector(".d-nm").textContent=x.nome;
     li.querySelector(".d-qd").textContent="da "+f(e.kg)+" × "+e.r+" @"+x.best.rpe+(durZero(e.d)?"":" "+durTxt(e.d))+" · S"+e.w+(x.mass?" · riferimento "+f(x.mass.kg):"");
     ul.appendChild(li)});
-  g.appendChild(ul); s.appendChild(g); dash.appendChild(s);
+  g.appendChild(ul);
+  const dd=el("details","d-perche",'<summary>Perché è una stima e non un massimale</summary><p>La stima parte da una serie sotto il massimale e dai colpi che ti restavano, e usa una tabella media: quanti colpi si fanno, di solito, a una certa percentuale del massimale. Fino a circa l\'85% del massimale funziona bene. Sopra, più il carico sale, più conta come il sistema nervoso gestisce il peso, e lì le serie da 3-5 colpi dicono poco.</p><p><b>Cosa cambia sopra l\'85%.</b></p><ul><li><b>Reclutamento</b>: per muovere il carico massimo devono entrare anche le unità motorie più grandi, che si attivano solo con carichi molto alti. Se non le alleni con singole e doppie pesanti, non entrano tutte quando servono.</li><li><b>Frequenza e sincronia</b>: i comandi ai muscoli devono arrivare più rapidi e nello stesso istante. Con le serie medie la forza si costruisce in tempi più lunghi.</li><li><b>Tempi di attivazione e coordinazione</b>: l\'ordine in cui entrano gambe, anca e schiena, e la tenuta dei muscoli che stabilizzano, diventano decisivi. Con un carico massimale basta un ritardo di pochi centesimi nel punto più difficile per fermarti.</li><li><b>Il punto critico</b>: con 5 colpi a 100 kg il bilanciere passa il punto più duro ancora con un po\' di velocità; con una singola vicina al massimo ci arriva quasi fermo, e lì serve una spinta che le serie medie non allenano.</li></ul><p>Per questo chi fa 5 colpi con 100 kg può avere una stima sui 115 kg e poi fermarsi a 110: la forza c\'è, manca l\'abitudine al carico vicino al massimo. Qui la stima è tenuta bassa apposta (3% in meno, arrotondata per difetto). Il massimale vero si trova solo testandolo.</p>'); g.appendChild(dd);
+  s.appendChild(g); dash.appendChild(s);
 }
 
 /* tooltip comune: un tocco su un punto o su una colonna */
