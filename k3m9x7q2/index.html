@@ -1515,7 +1515,9 @@ function segnaSerie(k,nuovo){
   nuovo=Math.max(0,Math.min(nuovo,S.length));
   state["CS_"+k]=nuovo;
   const ultima=nuovo>prima&&nuovo===S.length;
-  if(nuovo>prima&&!ultima){if(!(sfondoOn()&&tracciaRecupero(x.r))) clin()}   /* il suono prima di tutto il resto */
+  if(nuovo>prima&&!ultima){
+    if(sfondoOn()&&SFONDO_MODO==="scelta"){clin();tracciaRecupero(x.r,true)}   /* prova del coach: la musica non si ferma alla serie */
+    else if(!(sfondoOn()&&tracciaRecupero(x.r))) clin()}   /* il suono prima di tutto il resto */
   else if(nuovo!==prima) fermaTraccia();                            /* ultima serie o «annulla»: il recupero non c'e' piu' */
   /* dopo l'ultima serie niente recupero: si cambia esercizio (2026-11-03) */
   if(nuovo>prima&&!ultima){state["CT_"+k]=Date.now();state.__csLast=k}
@@ -3118,10 +3120,12 @@ function wavBeep(ev,dur){
         const env=Math.min(1,i/40)*Math.min(1,(len-i)/120); b[44+s0+i]=Math.round(128+100*sq*env)}}});
   return new Blob([b],{type:"audio/wav"});
 }
-function avviaTraccia(blob,titolo){
+function avviaTraccia(blob,titolo,mix){
   fermaTraccia();
   try{
-    const s=navigator.audioSession; if(s) s.type="playback";   /* l'unico modo che suona a telefono bloccato (prova del coach, 12/12) */
+    /* mix: la traccia parte sopra la musica («ambient») e passa a «playback» solo quando il telefono si blocca o si esce dall'app
+       (prova del coach, 12/12 ore 12) · senza mix: «playback» subito, la musica si ferma alla serie */
+    const s=navigator.audioSession; if(s) s.type=mix?(FILE_OK?"ambient":"auto"):"playback";
     TRACCIA_URL=URL.createObjectURL(blob);
     const a=new Audio(TRACCIA_URL); a.preload="auto"; a.setAttribute("playsinline",""); a.dataset.s="traccia";
     a.addEventListener("ended",function(){if(TRACCIA===a){TRACCIA=null;fermaTraccia()}});
@@ -3130,33 +3134,47 @@ function avviaTraccia(blob,titolo){
     a.addEventListener("pause",function(){if(TRACCIA===a&&!a.ended&&!a.__ferma){annotaAudio("traccia interrotta: chiusa");fermaTraccia()}});
     a.addEventListener("play",function(){if(a.__partita&&(TRACCIA!==a||tracciaInterrotta(a))){if(TRACCIA===a)fermaTraccia();else{try{a.__ferma=1;a.pause()}catch(e){}}}});
     TRACCIA=a;
+    a.__mix=!!mix;
     const pr=a.play(); a.__partita=1; a.__t0=Date.now();
     if(pr&&pr.catch) pr.catch(function(err){annotaAudio("traccia fermata ("+((err&&err.name)||"?")+")");if(TRACCIA===a){fermaTraccia();suona("clin")}});
     try{if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:titolo,artist:"NC Performance"})}catch(e){}
     return true;
   }catch(e){fermaTraccia();return false}
 }
+/* telefono bloccato o altra app con una traccia «mix» in corso: si passa a «playback» e la traccia si fa ripartire dal punto in cui
+   era, cosi' iPhone la tiene viva a schermo spento (la musica qui si ferma). Ultimo tentativo, sulla scheda del coach (12/12) */
+function tracciaInFondo(){
+  const a=TRACCIA; if(!a||!a.__mix||a.ended) return;   /* una traccia viva suona: se la ferma qualcun altro si chiude da sola */
+  try{const s=navigator.audioSession;if(s)s.type="playback"}catch(e){}
+  a.__mix=false;
+  try{const t=a.currentTime;a.__ferma=1;a.pause();a.__ferma=0;try{a.currentTime=t}catch(e){}
+    const p=a.play();if(p&&p.catch)p.catch(function(err){annotaAudio("traccia in fondo fermata ("+((err&&err.name)||"?")+")")})}catch(e){}
+  annotaAudio("traccia: telefono bloccato o altra app, playback");
+}
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")tracciaInFondo()});
+window.addEventListener("pagehide",tracciaInFondo);
+window.addEventListener("blur",function(){if(document.visibilityState==="hidden")tracciaInFondo()});
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible") return;
   if(TRACCIA&&(TRACCIA.paused||TRACCIA.ended||tracciaInterrotta(TRACCIA))) fermaTraccia();
   if(!TRACCIA){try{const s=navigator.audioSession;if(s&&s.type==="playback")s.type=FILE_OK?"ambient":"auto"}catch(e){}}
 });
 window.addEventListener("pageshow",function(){if(!TRACCIA){try{const s=navigator.audioSession;if(s&&s.type==="playback")s.type=FILE_OK?"ambient":"auto"}catch(e){}}});
-function tracciaRecupero(r){
+function tracciaRecupero(r,mix){
   const fine=recSec(r&&r.rec); if(!fine) return false;
   const C=suonoDi("clin"), P=suonoDi("plin2"); if(!C||!P) return false;
   const y=new Float32Array(Math.round((fine+P.y.length/SRS+.3)*SRS)), o=Math.round(fine*SRS);
-  for(let i=0;i<C.y.length&&i<y.length;i++) y[i]+=C.y[i];            /* il clin della serie subito */
+  if(!mix) for(let i=0;i<C.y.length&&i<y.length;i++) y[i]+=C.y[i];   /* il clin della serie subito (con mix lo suona la pagina) */
   for(let i=0;i<P.y.length&&o+i<y.length;i++) y[o+i]+=P.y[i];       /* il plin, due volte, al tempo del coach */
   try{if(navigator.vibrate) navigator.vibrate(18)}catch(e){}
-  return avviaTraccia(wavMezzo(y),"Recupero "+mmss(fine));
+  return avviaTraccia(wavMezzo(y),"Recupero "+mmss(fine),mix);
 }
 function tracciaEmom(prep,min){
   if(!sfondoOn()) return false;
   const ev=[[prep-3,1,1175],[prep-2,1,1175],[prep-1,1,1175]];
   for(let m=0;m<min;m++) ev.push([prep+m*60,m===0?2:1,1760]);
   ev.push([prep+min*60,3,1760]);
-  return avviaTraccia(wavBeep(ev,prep+min*60+2),"EMOM "+min+"′");
+  return avviaTraccia(wavBeep(ev,prep+min*60+2),"EMOM "+min+"′",SFONDO_MODO==="scelta");
 }
 /* la casella in alto: accesa / spenta, per questo telefono */
 (function(){
@@ -3173,7 +3191,7 @@ function tracciaEmom(prep,min){
     const el=document.createElement("div"); el.id="sfondo"; el.className="sfondo";
     function disegna(){const on=sfondoOn();
       el.innerHTML='<label><input type="checkbox"'+(on?' checked':'')+'> <b>Suono anche a telefono bloccato</b></label>'+
-        '<em>'+(on?'Acceso: il suono di fine recupero si sente anche a telefono bloccato o in un\u2019altra app. Quando segni la serie la musica si ferma fino alla fine del recupero.':
+        '<em>'+(on?'Acceso (prova): quando segni la serie la musica continua. Se blocchi il telefono o passi a un\u2019altra app durante il recupero, la musica si ferma e a fine recupero suona il plin.':
           'Spento: i suoni arrivano solo con la scheda aperta e la musica non si ferma mai.')+'</em>';
       el.querySelector("input").onchange=function(e){try{localStorage.setItem("nc-sfondo",e.target.checked?"1":"0")}catch(err){} if(!e.target.checked) fermaTraccia(); disegna()}}
     disegna();
