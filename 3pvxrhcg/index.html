@@ -574,6 +574,7 @@ if(typeof PRECARICA0!=="undefined"&&PRECARICA0&&PRECARICA0.id&&state.__precarica
    presa dall'archivio. Qui non si manda niente all'archivio (se no una copia vecchia coprirebbe quella vera) */
 let COACH=null;
 try{const c=JSON.parse(localStorage.getItem("nc-coach")||"null");if(c&&c.p===PERSONA0)COACH=c}catch(e){}
+const SFONDO_ON_SCHEDA=(typeof SFONDO0!=="undefined"&&SFONDO0)?true:false;   /* solo prova, nicho e Luca (coach, 12/12) */
 /* ---------- correzioni del coach (regola 53, 13/11) ----------
    Il coach puo' cambiare un peso del test o un peso prestabilito: dalla sua vista (matita, doppia conferma) o nel JSON
    («correzioni»). Il dato dell'atleta NON si tocca mai (principio 5): la correzione vale dalla settimana «da» in avanti,
@@ -1513,7 +1514,7 @@ function segnaSerie(k,nuovo){
   nuovo=Math.max(0,Math.min(nuovo,S.length));
   state["CS_"+k]=nuovo;
   const ultima=nuovo>prima&&nuovo===S.length;
-  if(nuovo>prima&&!ultima){if(!(sfondoOn()&&tracciaRecupero(x.r))) clin()}   /* il suono prima di tutto il resto */
+  if(nuovo>prima&&!ultima){clin(); if(sfondoOn()) tracciaRecupero(x.r)}   /* il suono prima di tutto il resto; la musica non si ferma */
   else if(nuovo!==prima) fermaTraccia();                            /* ultima serie o «annulla»: il recupero non c'e' piu' */
   /* dopo l'ultima serie niente recupero: si cambia esercizio (2026-11-03) */
   if(nuovo>prima&&!ultima){state["CT_"+k]=Date.now();state.__csLast=k}
@@ -1574,8 +1575,8 @@ document.querySelectorAll(".csr[data-t]").forEach(function(e){
   const key=e.dataset.t+"|"+fine; if(!PLIN[key]&&sec<fine+20){PLIN[key]=1;plin()}
 })},1000);
 function plin(){
-  if(tracciaAttiva()){try{if(navigator.vibrate) navigator.vibrate([70,60,70])}catch(e){}return}   /* il plin e' gia' nella traccia */
-  suona("plin");
+  if(tracciaAttiva()){try{if(navigator.vibrate) navigator.vibrate([70,60,70])}catch(e){}return}   /* il suono e' gia' nella traccia */
+  suona(SFONDO_ON_SCHEDA?"allarme":"plin");
   try{if(navigator.vibrate) navigator.vibrate([70,60,70])}catch(e){}
 }
 /* durante il recupero lo schermo resta acceso (se no il telefono ferma la pagina e il plin non arriva):
@@ -2085,12 +2086,12 @@ function wavDa(y){
   return new Blob([b],{type:"audio/wav"})}
 /* SUONI[nome] = {y: i campioni, url, el: i lettori}. La fatica usa un lettore solo, condiviso (parte sempre da un tocco) */
 const SUONI={}; let SBLOCCATI=false, AU_DOPO="", TIMBRO=timbroScelto(), FATEL=null;
-const COPIE={clin:2,plin:1,record:1};
+const COPIE={clin:2,plin:1,record:1,allarme:1};
 function suonoDi(nome){
   if(SUONI[nome]) return SUONI[nome];
   try{
-    const T=TIMBRI[TIMBRO], m=nome.match(/^fat_(\d+)$/), P=m?partituraFatica(+m[1]):PARTITURE[nome]; if(!P) return null;
-    const y=mixa(T,P.c,P.d,P.vol), S={y:y,url:"",el:[],i:0};
+    const T=TIMBRI[TIMBRO], m=nome.match(/^fat_(\d+)$/), P=m?partituraFatica(+m[1]):PARTITURE[nome]; if(!P&&nome!=="allarme") return null;
+    const y=nome==="allarme"?allarmeY():mixa(T,P.c,P.d,P.vol), S={y:y,url:"",el:[],i:0};
     if(FILE_OK){S.url=URL.createObjectURL(wavDa(y));
       for(let i=0;i<(COPIE[nome]||0);i++){const a=new Audio();a.preload="auto";a.src=S.url;a.setAttribute("playsinline","");a.dataset.s=nome;S.el.push(a)}}
     return SUONI[nome]=S;
@@ -2131,7 +2132,7 @@ function suona(nome){
 /* sblocco: solo i suoni che partono senza un tocco (fine recupero, record). Partono muti e si fermano subito */
 function sbloccaFile(perche){
   if(!FILE_OK) return;
-  const el=[]; ["plin","record"].forEach(function(k){const S=suonoDi(k); if(S) S.el.forEach(function(a){el.push(a)})});
+  const el=[]; ["plin","record"].concat(SFONDO_ON_SCHEDA?["allarme"]:[]).forEach(function(k){const S=suonoDi(k); if(S) S.el.forEach(function(a){el.push(a)})});
   let ok=0;
   el.forEach(function(a){
     try{a.muted=true;a.dataset.sbl="1";const p=a.play();
@@ -3080,8 +3081,8 @@ document.addEventListener("click",function(e){
    iPhone mette in pausa la musica (Spotify) finche' la traccia suona: per questo e' una scelta dell'atleta. Spenta, tutto
    resta com'era (la musica non si ferma mai, regola 22). Default dal JSON: «sfondo»: true. Nuova serie, ultima serie,
    «annulla», fine EMOM: la traccia si ferma e la sessione torna «ambient». */
-const SFONDO_DEF=(typeof SFONDO0!=="undefined"&&SFONDO0)||false;
-function sfondoOn(){if(COACH)return false;let v=null;try{v=localStorage.getItem("nc-sfondo")}catch(e){}return v===null?!!SFONDO_DEF:v==="1"}
+const SFONDO_DEF=SFONDO_ON_SCHEDA;
+function sfondoOn(){if(COACH||!SFONDO_ON_SCHEDA)return false;let v=null;try{v=localStorage.getItem("nc-sfondo")}catch(e){}return v===null?!!SFONDO_DEF:v==="1"}
 let TRACCIA=null, TRACCIA_URL="";
 function tracciaAttiva(){return !!(TRACCIA&&!TRACCIA.ended)}
 function fermaTraccia(){
@@ -3117,7 +3118,7 @@ function wavBeep(ev,dur){
 function avviaTraccia(blob,titolo){
   fermaTraccia();
   try{
-    const s=navigator.audioSession; if(s) s.type="playback";        /* l'unico modo di suonare a telefono bloccato */
+    const s=navigator.audioSession; if(s) s.type=FILE_OK?"ambient":"auto";   /* parte sopra la musica: non la ferma (coach, 12/12) */
     TRACCIA_URL=URL.createObjectURL(blob);
     const a=new Audio(TRACCIA_URL); a.preload="auto"; a.setAttribute("playsinline",""); a.dataset.s="traccia";
     a.addEventListener("ended",function(){if(TRACCIA===a){TRACCIA=null;fermaTraccia()}});
@@ -3130,13 +3131,38 @@ function avviaTraccia(blob,titolo){
 }
 function tracciaRecupero(r){
   const fine=recSec(r&&r.rec); if(!fine) return false;
-  const C=suonoDi("clin"), P=suonoDi("plin"); if(!C||!P) return false;
-  const y=new Float32Array(Math.round((fine+1.4)*SRS)), o=Math.round(fine*SRS);
-  for(let i=0;i<C.y.length&&i<y.length;i++) y[i]+=C.y[i];
-  for(let i=0;i<P.y.length&&o+i<y.length;i++) y[o+i]+=P.y[i];
-  try{if(navigator.vibrate) navigator.vibrate(18)}catch(e){}
-  return avviaTraccia(wavMezzo(y),"Recupero "+mmss(fine));
+  const A=allarmeY(), y=new Float32Array(Math.round((fine+A.length/SRS+.3)*SRS)), o=Math.round(fine*SRS);
+  for(let i=0;i<A.length&&o+i<y.length;i++) y[o+i]=A[i];             /* silenzio, poi il suono di fine recupero */
+  const ok=avviaTraccia(wavMezzo(y),"Recupero "+mmss(fine));
+  if(ok&&TRACCIA) TRACCIA.dataset.fine=String(Date.now()+fine*1000);
+  return ok;
 }
+/* il suono di fine recupero sulle schede con la casella (coach, 12/12: «il plin non si sente»): tre bip forti a onda quadra,
+   due volte, nella banda in cui l'altoparlante del telefono rende di piu' */
+let ALLARME=null;
+function allarmeY(){
+  if(ALLARME) return ALLARME;
+  const n=Math.round(1.55*SRS), y=new Float32Array(n);
+  [0,.2,.4,.85,1.05,1.25].forEach(function(t){
+    const s0=Math.round(t*SRS), len=Math.round(.14*SRS);
+    for(let i=0;i<len&&s0+i<n;i++){const x=i/SRS;
+      const q=(Math.sin(2*Math.PI*2093*x)>0?1:-1)*.55+(Math.sin(2*Math.PI*3136*x)>0?1:-1)*.35;
+      y[s0+i]=q*Math.min(1,i/60)*Math.min(1,(len-i)/120)}});
+  return ALLARME=y;
+}
+/* la musica si ferma solo quando serve (coach, 12/12): quando scatta la fine del recupero, o se blocchi il telefono / esci
+   dall'app con il recupero in corso (se no iPhone zittisce la traccia). Finita la traccia la sessione torna «ambient». */
+function sessioneTraccia(tipo){try{const s=navigator.audioSession;if(s&&TRACCIA)s.type=tipo}catch(e){}}
+document.addEventListener("visibilitychange",function(){
+  if(!tracciaAttiva()) return;
+  if(document.visibilityState==="hidden"){sessioneTraccia("playback");annotaAudio("traccia: telefono bloccato o altra app, playback")}
+  else{const f=parseInt(TRACCIA.dataset.fine)||0; if(!f||Date.now()<f-800) sessioneTraccia(FILE_OK?"ambient":"auto")}
+});
+window.addEventListener("pagehide",function(){if(tracciaAttiva())sessioneTraccia("playback")});
+setInterval(function(){
+  if(!tracciaAttiva()) return; const f=parseInt(TRACCIA.dataset.fine)||0;
+  if(f&&Date.now()>=f-400&&navigator.audioSession&&navigator.audioSession.type!=="playback") sessioneTraccia("playback");   /* scatta il recupero: suona forte */
+},200);
 function tracciaEmom(prep,min){
   if(!sfondoOn()) return false;
   const ev=[[prep-3,1,1175],[prep-2,1,1175],[prep-1,1,1175]];
@@ -3146,13 +3172,21 @@ function tracciaEmom(prep,min){
 }
 /* la casella in alto: accesa / spenta, per questo telefono */
 (function(){
-  if(COACH) return;
+  try{
+    /* CSS di 4 × MAX, avviso del coach e copia dei dati: in tutte le schede */
+    const st0=document.createElement("style");
+    st0.textContent=".mxs{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}.mxs label{display:flex;flex-direction:column;align-items:center}.mxs label em{font-size:11px}.mxs .mxt{flex-basis:100%}"+
+      "#avcoach{margin:10px 0;padding:12px;border-radius:12px;background:#A23A22;color:#fff;font-size:14px;line-height:1.4}#avcoach button{margin-top:8px;background:#fff;color:#A23A22;border:0;border-radius:8px;padding:6px 12px;font-weight:600}"+
+      ".dati{margin:18px 0 8px;font-size:14px}.dati button{min-height:40px;padding:6px 12px;border-radius:10px;border:1px solid var(--line,#e4e2dc);background:transparent;color:inherit;margin:6px 6px 0 0}.dati textarea{width:100%;min-height:70px;margin-top:8px;font-size:12px}.dati .esito{display:block;margin-top:6px;color:var(--mute,#6e6d73)}";
+    document.head.appendChild(st0);
+  }catch(e){}
+  if(COACH||!SFONDO_ON_SCHEDA) return;
   try{
     const el=document.createElement("div"); el.id="sfondo"; el.className="sfondo";
     function disegna(){const on=sfondoOn();
       el.innerHTML='<label><input type="checkbox"'+(on?' checked':'')+'> <b>Suono anche a telefono bloccato</b></label>'+
-        '<em>'+(on?'Acceso: il plin di fine recupero e i beep dell’EMOM arrivano anche se blocchi il telefono o passi a un’altra app. Su iPhone, mentre il recupero conta, la musica va in pausa.':
-          'Spento: i suoni arrivano con la scheda aperta e la musica non si ferma mai. Accendilo se blocchi il telefono durante il recupero (su iPhone la musica va in pausa mentre il recupero conta).')+'</em>';
+        '<em>'+(on?'Acceso: segnare le serie e la fatica non ferma la musica. Quando scatta la fine del recupero il suono ferma la musica per farsi sentire, anche a telefono bloccato o in un\u2019altra app. Se blocchi il telefono durante il recupero, la musica si ferma lì.':
+          'Spento: i suoni arrivano solo con la scheda aperta e la musica non si ferma mai.')+'</em>';
       el.querySelector("input").onchange=function(e){try{localStorage.setItem("nc-sfondo",e.target.checked?"1":"0")}catch(err){} if(!e.target.checked) fermaTraccia(); disegna()}}
     disegna();
     const st=document.createElement("style");
