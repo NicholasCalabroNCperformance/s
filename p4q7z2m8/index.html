@@ -1,4 +1,5 @@
 <!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="nc-prepara" content="499516590490b578bf57cf72f2bbc7fcb8f1c0c5f7ca37dff87772f1dc83b379|ok|2026-12-22 14:09">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta property="og:type" content="website">
@@ -508,6 +509,15 @@ border:1px solid #6A6A76;border-radius:5px;color:var(--gold2);vertical-align:-6p
 padding:11px 12px;font:700 11.5px/1 -apple-system,sans-serif;letter-spacing:.06em;cursor:pointer;
 text-align:left;display:flex;align-items:center;gap:7px}
 .inst.mini .riapri svg{color:var(--gold2)}
+.inst.grande{padding:20px 18px 14px;border:1px solid var(--gold);text-align:center;font-size:14.5px;margin:0 0 18px}
+.inst.grande .tit{display:block;font:700 21px/1.25 Georgia,serif;margin:0 0 8px}
+.inst.grande .txt{display:block;color:#C9C9D0;line-height:1.5}
+.inst.grande button.si{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:16px 0 0;
+padding:18px 14px;border-radius:12px;font:700 17px/1 -apple-system,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.inst.grande button.si svg{width:19px;height:19px;vertical-align:0}
+.inst.grande button.no{display:block;width:100%;margin:8px 0 0;border:0;padding:12px;font-weight:600;color:#A8A8B4}
+.inst.grande .passi{text-align:left;font-size:13.5px}
+.inst.grande .passi .riga{justify-content:flex-start}
 
 </style></head><body><div class="wrap">
 <header><div class="mono">NC</div><h1>Programma di collaudo</h1>
@@ -541,7 +551,7 @@ var VAL_SNAP=null;   /* regola 57: la foto dei dati all'ultimo salvataggio (si c
 function save(){try{valTraccia()}catch(e){}try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 /* versione del motore (regola 73, 19/12): si cambia a ogni modifica di questo file. controlla-ricostruzione.py la
    confronta con quella della scheda online: una pagina costruita con un motore piu' vecchio di quello online non si ricarica */
-const MOTORE_V="2026-12-21";
+const MOTORE_V="2026-12-22";
 /* 19/12 (collaudo dei dati, regola 73): prima di ogni spostamento automatico dei dati (rinomina, copia, precarica,
    migra_serie) resta sul telefono una foto intera dei dati, una per id, che non si cancella mai */
 function fotoPrima(tipo,id){try{const k=LS+"__prima-"+tipo+"-"+id;if(Object.keys(state).length&&!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify(state))}catch(e){}}
@@ -2643,7 +2653,8 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
   let T=null;
   function dove(){const ua=navigator.userAgent, app=(navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches));
     let au="";try{const L=window.audioDiario?audioDiario():[];if(L.length)au=" \u00b7 audio: "+L.slice(-4).join(" | ")}catch(e){}
-    return (app?"app":"browser")+" \u00b7 "+(/iPhone|iPad/.test(ua)?"iPhone":(/Android/.test(ua)?"Android":"computer"))+au}
+    return (app?"app":"browser")+" \u00b7 "+(/iPhone|iPad/.test(ua)?"iPhone":(/Android/.test(ua)?"Android":"computer"))+
+      (window.NC_MEM?" \u00b7 memoria "+window.NC_MEM:"")+(REC_N?" \u00b7 ritrovati "+REC_N+" dati dall\u2019archivio":"")+au}
   function pacco(){const seg=segnato();
     return {n:seg.length,corpo:JSON.stringify({k:ARCHK0,p:PERSONA,ls:LS,pg:PROG,tit:TITOLO,n:seg.length,seg:seg,st:state,sto:STO,ua:dove()})}}
   function giaMandato(){try{return parseInt(localStorage.getItem(LS+"__archN"))||0}catch(e){return 0}}
@@ -2658,7 +2669,62 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
     return Object.keys(state).every(function(k){const v=state[k];
       return k.indexOf("__")===0||v===""||v==null||(P[k]!==undefined&&String(P[k])===String(v))||!!(state.__vc&&state.__vc[k])});
   }
+  /* ---------- recupero dall'archivio (22/12, regola 75) ----------
+     Il 16 e il 18/12 il telefono di un atleta ha cancellato la memoria della scheda (l'app era installata): la scheda si e'
+     riaperta vuota e i dati li ho rimessi a mano dalle copie del giorno. Adesso lo fa la scheda da sola: a ogni apertura
+     chiede all'archivio quello che ha di QUESTA scheda (lo stato di adesso piu' tutte le copie del giorno, gia' uniti: per
+     ogni casella vale l'ultimo segnato) e rimette quello che sul telefono manca. Regole:
+     - quello che c'e' sul telefono non si perde: un dato dell'archivio entra solo dove la casella e' vuota, o se e' stato
+       segnato DOPO quello del telefono (state.__vt). Una casella svuotata apposta dopo non si riempie di nuovo;
+     - si prendono solo dati con la stessa disposizione degli esercizi di questa pagina (stessa «rinomina» e stessa
+       «migra_serie»): dati di prima di uno spostamento non entrano da soli, finirebbero sotto un altro esercizio;
+     - finche' l'archivio non ha risposto (al massimo 12 secondi) non parte nessuna copia verso l'archivio: un telefono
+       appena svuotato non copre lo stato buono. Senza rete, o con l'archivio non ancora aggiornato, tutto va come prima;
+     - i record di sempre degli altri programmi tornano anche loro (quelli di questo si ricalcolano dai dati). */
+  let REC=true, REC_OK=false, REC_N=0;
+  function recFirma(s){return String((s&&s.__rinominato)||"")+"|"+String((s&&s.__migraSerie)||"")}
+  function recVuoto(v){return v===undefined||v===null||v===""}
+  function recApplica(j){
+    const G=(j.gruppi||[]).filter(function(g){return g&&g.f===recFirma(state)&&g.st})[0];
+    let n=0;
+    if(G){
+      const st=G.st, vtN=G.vt||{}, vtQ=state.__vt||{};
+      Object.keys(st).forEach(function(k){
+        if(k.indexOf("__")===0) return;
+        const la=st[k], qui=state[k], tl=+vtN[k]||0, tq=+vtQ[k]||0;
+        if(recVuoto(la)) return;
+        if(recVuoto(qui)){ if(tq>tl) return }                               /* svuotata apposta dopo: resta vuota */
+        else if(!(tl>tq)||JSON.stringify(qui)===JSON.stringify(la)) return;   /* il telefono ha gia' il suo, uguale o piu' recente */
+        state[k]=la; if(tl) vtQ[k]=tl; n++; try{unisciSerie(k)}catch(e){}
+      });
+      if(n){state.__vt=vtQ; if(VAL_SNAP) VAL_SNAP=valCopia(state)}            /* non e' un tocco di adesso: l'ora resta quella vera */
+    }
+    let ns=0;
+    try{const sto=j.sto; if(sto&&sto.e&&typeof sto.e==="object"){
+      Object.keys(sto.e).forEach(function(id){const e=sto.e[id]; if(e&&e.ls!==LS&&STO.e[id]===undefined){STO.e[id]=e;ns++}});
+      if(ns){if(sto.fe) STO.fe=Object.assign({},sto.fe,STO.fe||{}); salvaSto()}}}catch(e){}
+    if(n||ns){salvaSoloQui(); try{ricostruisci()}catch(e){} recDisegna()}
+    return n;
+  }
+  /* se l'atleta sta scrivendo in una casella, la pagina si ridisegna appena finisce (se no perderebbe il cursore) */
+  function recDisegna(){const a=document.activeElement;
+    if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)){setTimeout(recDisegna,1200);return}
+    try{draw()}catch(e){}}
+  async function recupera(){
+    if(REC_OK||state.__copiaCoach||typeof ARCHK0==="undefined") return;
+    let ctl=null, tm=null;
+    try{
+      if(typeof AbortController!=="undefined"){ctl=new AbortController();tm=setTimeout(function(){try{ctl.abort()}catch(e){}},12000)}
+      const r=await fetch(ARCH0+"?stato="+encodeURIComponent(LS)+"&p="+encodeURIComponent(PERSONA)+"&k="+encodeURIComponent(ARCHK0)+"&t="+Date.now(),
+        {credentials:"omit",cache:"no-store",signal:ctl?ctl.signal:undefined});
+      const j=await r.json();
+      if(j&&j.ok&&Array.isArray(j.gruppi)){REC_OK=true; const n=recApplica(j);
+        if(n){REC_N+=n; try{corrAvviso("Ho ritrovato "+(n===1?"una cosa che avevi segnato":n+" cose che avevi segnato")+": "+(n===1?"\u00e8":"sono")+" di nuovo sulla scheda.")}catch(e){}}}
+    }catch(e){}
+    if(tm) clearTimeout(tm);
+  }
   function invia(beacon){
+    if(REC){clearTimeout(T);T=setTimeout(invia,1500);return}   /* prima il recupero, poi le copie verso l'archivio */
     T=null; if(soloCoach()) return; const p=pacco();
     if(!p.n&&!giaMandato()) return;                       /* niente da archiviare, e mai mandato niente da qui */
     /* un form nascosto, non fetch: il POST segue da solo il rimbalzo di Google e il telefono non lo blocca
@@ -2678,7 +2744,9 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
   const salvaSoloQui=save; save=function(){salvaSoloQui();mandaArchivio()};
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden"&&T){clearTimeout(T);invia()}});
   const ft=document.querySelector("footer"); if(ft) ft.textContent="Quello che scrivi resta su questo telefono e arriva anche al tuo coach.";
-  mandaArchivio(2000);
+  recupera().then(function(){REC=false; mandaArchivio(REC_N?300:2000)},function(){REC=false; mandaArchivio(2000)});
+  /* se all'apertura l'archivio non ha risposto (niente rete), si riprova quando si torna sull'app */
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&!REC_OK&&!REC) recupera().then(function(){if(REC_N) mandaArchivio(300)},function(){})});
 })();
 
 /* ---------- vista coach: striscia in alto con chi e quando, e il ritorno all'elenco ---------- */
@@ -3868,34 +3936,39 @@ function inAppBrowser(){
   return /FBAN|FBAV|Instagram|Line\/|MicroMessenger|GSA\/|CriOS|FxiOS/i.test(u) ||
     (/iphone|ipad|ipod/i.test(u) && !/Safari\//.test(u));
 }
+/* coach, 22/12: chi apre la scheda dal link (WhatsApp, browser) e non ha l'app deve vedere il tasto per installarla
+   IN GRANDE, a ogni apertura. «Per adesso no» lo rimpicciolisce solo per questa volta: alla prossima apertura torna
+   grande (prima restava piccolo per sempre). Nell'app installata e nella vista coach non compare. */
+let INST_NO=false;
 function mostraInstalla(modo){
-  if(giaInstallata()||LETTURA) return;
+  if(giaInstallata()||LETTURA||(typeof COACH!=="undefined"&&COACH)) return;
   const e=document.getElementById("inst"); if(!e) return;
-  let chiusa=false;
-  try{chiusa=!!localStorage.getItem("ncp-inst-min")}catch(x){}
   e.dataset.modo=modo;
   e.style.display="block";
-  if(chiusa){
+  if(INST_NO){
     e.className="inst mini";
     e.innerHTML='<button class="riapri" onclick="riapriInstalla()">'+SVGGIU+
       ' Installa l’app sul telefono</button>';
     return;
   }
-  e.className="inst";
-  let h='<b>Installa NC Performance.</b> Avrai l’icona sulla schermata principale: '+
-    'si apre a tutto schermo, senza barre, e funziona anche quando non c’è rete.';
-  h+='<div class="riga"><button onclick="'+(modo==="android"?"installa()":"comeInstallare()")+'">'+
-    'Installa l’app</button>'+
-    '<button class="no" onclick="minimizzaInstalla()">Per adesso no</button></div>'+
-    '<div id="passi"></div>';
+  e.className="inst grande";
+  /* in cima, subito sotto il titolo: prima dei tasti «Scheda / I tuoi numeri» e della scelta del timbro */
+  try{const hd=document.querySelector("header"); if(hd&&hd.nextSibling!==e) hd.parentNode.insertBefore(e,hd.nextSibling)}catch(x){}
+  let h='<b class="tit">Installa l’app NC Performance</b>'+
+    '<span class="txt">Avrai l’icona sulla schermata principale: si apre a tutto schermo, senza barre, '+
+    'e funziona anche quando non c’è rete.</span>';
+  h+='<button class="si" onclick="'+(modo==="android"?"installa()":"comeInstallare()")+'">'+SVGGIU+
+    ' Installa l’app</button>'+
+    '<div id="passi"></div>'+
+    '<button class="no" onclick="minimizzaInstalla()">Per adesso no</button>';
   e.innerHTML=h;
 }
 function riapriInstalla(){
-  try{localStorage.removeItem("ncp-inst-min")}catch(x){}
+  INST_NO=false;
   mostraInstalla(document.getElementById("inst").dataset.modo||"ios");
 }
 function minimizzaInstalla(){
-  try{localStorage.setItem("ncp-inst-min","1")}catch(x){}
+  INST_NO=true;
   mostraInstalla(document.getElementById("inst").dataset.modo||"ios");
 }
 function comeInstallare(){
@@ -3966,5 +4039,18 @@ window.addEventListener("beforeinstallprompt",function(e){
   },900);
 })();
 
+
+/* ---------- memoria protetta (22/12) ----------
+   Si chiede al telefono di non cancellare da solo i dati della scheda quando gli manca spazio. Non compare nessuna
+   domanda: il telefono decide da se' (di solito dice si' all'app installata). Non ferma una pulizia fatta a mano o
+   da un'app di pulizia: per quella c'e' il recupero dall'archivio. La risposta parte con le copie verso l'archivio,
+   cosi' il coach vede se il telefono di un atleta protegge i dati oppure no. */
+(function(){
+  try{
+    if(!navigator.storage||!navigator.storage.persist) return;
+    if(/firefox|fxios/i.test(navigator.userAgent)) return;   /* Firefox lo chiede con una finestra: non si disturba */
+    navigator.storage.persist().then(function(si){window.NC_MEM=si?"protetta":"non protetta"}).catch(function(){});
+  }catch(e){}
+})();
 
 </script></body></html>
