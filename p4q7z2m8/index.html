@@ -1,5 +1,5 @@
 <!doctype html><html lang="it"><head><meta charset="utf-8">
-<meta name="nc-prepara" content="499516590490b578bf57cf72f2bbc7fcb8f1c0c5f7ca37dff87772f1dc83b379|ok|2026-12-22 14:09">
+<meta name="nc-prepara" content="adf684e8189f83b667f9152d21e3ba3832350c6b593cee925973f2c75814ac71|ok|2026-12-22 14:33">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta property="og:type" content="website">
@@ -551,7 +551,7 @@ var VAL_SNAP=null;   /* regola 57: la foto dei dati all'ultimo salvataggio (si c
 function save(){try{valTraccia()}catch(e){}try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 /* versione del motore (regola 73, 19/12): si cambia a ogni modifica di questo file. controlla-ricostruzione.py la
    confronta con quella della scheda online: una pagina costruita con un motore piu' vecchio di quello online non si ricarica */
-const MOTORE_V="2026-12-22";
+const MOTORE_V="2026-12-22b";
 /* 19/12 (collaudo dei dati, regola 73): prima di ogni spostamento automatico dei dati (rinomina, copia, precarica,
    migra_serie) resta sul telefono una foto intera dei dati, una per id, che non si cancella mai */
 function fotoPrima(tipo,id){try{const k=LS+"__prima-"+tipo+"-"+id;if(Object.keys(state).length&&!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify(state))}catch(e){}}
@@ -2680,7 +2680,9 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
        «migra_serie»): dati di prima di uno spostamento non entrano da soli, finirebbero sotto un altro esercizio;
      - finche' l'archivio non ha risposto (al massimo 12 secondi) non parte nessuna copia verso l'archivio: un telefono
        appena svuotato non copre lo stato buono. Senza rete, o con l'archivio non ancora aggiornato, tutto va come prima;
-     - i record di sempre degli altri programmi tornano anche loro (quelli di questo si ricalcolano dai dati). */
+     - i record di sempre degli altri programmi tornano anche loro (quelli di questo si ricalcolano dai dati);
+     - una correzione del coach (vista coach, o un ripristino fatto a mano) piu' recente del dato dell'archivio vince:
+       quella casella il recupero non la tocca. */
   let REC=true, REC_OK=false, REC_N=0;
   function recFirma(s){return String((s&&s.__rinominato)||"")+"|"+String((s&&s.__migraSerie)||"")}
   function recVuoto(v){return v===undefined||v===null||v===""}
@@ -2688,11 +2690,13 @@ if(VAL_APERTURA&&!COACH) setTimeout(function(){valAvviso(VAL_APERTURA)},700);
     const G=(j.gruppi||[]).filter(function(g){return g&&g.f===recFirma(state)&&g.st})[0];
     let n=0;
     if(G){
-      const st=G.st, vtN=G.vt||{}, vtQ=state.__vt||{};
+      const st=G.st, vtN=G.vt||{}, vtQ=state.__vt||{}, delCoach={};
+      try{valTutte().forEach(function(c){delCoach[c.chiave]=+c.t||0})}catch(e){}
       Object.keys(st).forEach(function(k){
         if(k.indexOf("__")===0) return;
         const la=st[k], qui=state[k], tl=+vtN[k]||0, tq=+vtQ[k]||0;
         if(recVuoto(la)) return;
+        if(delCoach[k]>tl) return;                                          /* il coach ha deciso dopo: resta com'e' */
         if(recVuoto(qui)){ if(tq>tl) return }                               /* svuotata apposta dopo: resta vuota */
         else if(!(tl>tq)||JSON.stringify(qui)===JSON.stringify(la)) return;   /* il telefono ha gia' il suo, uguale o piu' recente */
         state[k]=la; if(tl) vtQ[k]=tl; n++; try{unisciSerie(k)}catch(e){}
