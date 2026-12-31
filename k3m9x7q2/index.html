@@ -1623,8 +1623,10 @@ const PAROLE={un:1,uno:1,una:1,due:2,tre:3,quattro:4,cinque:5};
 function durDa(t,nota){
   /* nota=true: testo libero del coach, il fermo conta solo se e' scritto come prescrizione (non "ti fermi") */
   t=String(t||"").toLowerCase(); let fe=0,di=0,sa=0,m;
-  /* «senza salita 5"», «niente fermi»: quello che e' negato non conta (coach, 30/12: lo stacco «senza salita 5"» dava record con la positiva in 5") */
-  t=t.replace(/\b(?:senza|niente)\s+(?:(?:il|la|lo|i|le|gli)\s+)?(?:salita|positiva|discesa|negativa|ferm[oi]|pausa)\b.*?(?=[,.;:()\u00b7\u2014\u2013]|\s(?:e|ma|con|poi)\s|$)/g," ");
+  /* quello che e' negato o che parla di un altro esercizio non conta: «senza salita 5"», «niente fermi», «senza frenare la
+     negativa», «al posto dello squat col fermo in buca» (coach, 30/12: lo stacco «senza salita 5"» dava record con la positiva in 5") */
+  t=t.replace(/\bal posto d[a-z']+\s.*?(?=[,.;:()\u00b7\u2014\u2013]|$)/g," ")
+     .replace(/\b(?:senza|niente)\s+(?:[a-z\u00e0-\u00f9']+\s+){0,3}?(?:salita|positiva|discesa|negativa|ferm[oi]|pausa)\b.*?(?=[,.;:()\u00b7\u2014\u2013]|\s(?:e|ma|con|poi)\s|$)/g," ");
   if(/^\s*(gara|da gara|normale|liscio|no var)\s*$/.test(t)) return [0,0,0];
   if((m=t.match(/(\d+)\s*["″]\s*\/\s*(\d+)\s*["″]/))){di=+m[1];sa=+m[2]}
   if((m=t.match(/\b(\d+|uno|una|due|tre|quattro|cinque)\s+fermi\b/))) fe=PAROLE[m[1]]||parseInt(m[1])||1;
